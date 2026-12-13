@@ -1,0 +1,60 @@
+name: Mirror Qt SDK Offline v1.2.1 to GitHub Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Download and verify Qt SDK installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASSET='QtSdk-offline-win-x86-v1.2.1.exe'
+          EXPECTED_MD5='ef3c33cb8c5aa3104a83cec592da8cc1'
+          MEDIAFIRE_URL='https://www.mediafire.com/download/9ip7nc477s1p8bq/QtSdk-offline-win-x86-v1.2.1.exe?action=check&dkey=8vrleoo553m&r=272'
+          BACKUP_URL='https://katastrophos.net/symbian/mirrors/delight/SDKs/QtSdk-offline-win-x86-v1.2.1.exe'
+
+          verify_file() {
+            test -s "$ASSET" || return 1
+            local actual
+            actual="$(md5sum "$ASSET" | awk '{print $1}')"
+            echo "Downloaded MD5: $actual"
+            [[ "$actual" == "$EXPECTED_MD5" ]]
+          }
+
+          echo 'Trying the supplied MediaFire URL...'
+          if curl --fail --location --retry 2 --retry-delay 5 \
+              --user-agent 'Mozilla/5.0' "$MEDIAFIRE_URL" --output "$ASSET" && verify_file; then
+            echo 'MediaFire download verified.'
+          else
+            echo 'MediaFire did not return the verified installer; trying the documented backup mirror.'
+            rm -f "$ASSET"
+            curl --fail --location --retry 3 --retry-delay 10 \
+              --user-agent 'Mozilla/5.0' "$BACKUP_URL" --output "$ASSET"
+            verify_file || { echo 'Installer checksum mismatch; refusing to publish.'; exit 1; }
+          fi
+
+          echo 'Installer verification passed.'
+          ls -lh "$ASSET"
+          file "$ASSET"
+          # GitHub Release assets have a 2 GiB per-file limit.
+          SIZE="$(stat -c '%s' "$ASSET")"
+          test "$SIZE" -lt 2147483648
+
+      - name: Create release and upload installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG='qtsdk-offline-v1.2.1-win-x86'
+          ASSET='QtSdk-offline-win-x86-v1.2.1.exe'
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --title 'Qt SDK Offline v1.2.1 (Windows x86)' \
+            --notes 'Verified mirror of the Qt SDK Offline v1.2.1 Windows x86 installer. MD5: ef3c33cb8c5aa3104a83cec592da8cc1. Original MediaFire link supplied by the repository owner; a documented backup mirror is used only if the MediaFire download cannot be verified.'
+          gh release upload "$TAG" "$ASSET" --clobber
