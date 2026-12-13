@@ -54,7 +54,8 @@ jobs:
           set -euo pipefail
           TAG='qtsdk-offline-v1.2.1-win-x86'
           ASSET='QtSdk-offline-win-x86-v1.2.1.exe'
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+          REPO='blueeyesx/SDK-Symbian-3-Anna-And-Belle'
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" \
             --title 'Qt SDK Offline v1.2.1 (Windows x86)' \
             --notes 'Verified mirror of the Qt SDK Offline v1.2.1 Windows x86 installer. MD5: ef3c33cb8c5aa3104a83cec592da8cc1. Original MediaFire link supplied by the repository owner; a documented backup mirror is used only if the MediaFire download cannot be verified.'
-          gh release upload "$TAG" "$ASSET" --clobber
+          gh release upload "$TAG" "$ASSET" --repo "$REPO" --clobber
